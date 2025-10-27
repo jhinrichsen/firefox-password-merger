@@ -1,0 +1,279 @@
+= Firefox Password Merger (fpm)
+:toc:
+:toc-placement!:
+:toclevels: 3
+
+A smart CLI tool to merge Firefox password databases from different machines into a single git-tracked source of truth.
+
+toc::[]
+
+== Why?
+
+Firefox has built-in sync, but some users prefer *not to share passwords online*. This tool lets you merge password exports from multiple machines locally, using git history to intelligently detect additions, updates, and intentional deletions.
+
+== Features
+
+* *Git-aware merging*: Uses git commit history to distinguish new passwords from deleted ones
+* *Smart conflict resolution*: Automatically resolves most conflicts using timestamps
+* *Metadata merging*: Combines usage statistics (last used, times used) across machines
+* *Priority-based output*: Critical changes (deletions, password changes) highlighted over metadata updates
+* *Dry-run by default*: Safe preview before applying changes
+* *Interactive mode*: Prompts for ambiguous conflicts
+* *Beautiful terminal output*: Uses lipgloss for rich, colorful displays
+
+== Installation
+
+[source,bash]
+----
+go install github.com/jot/firefox-password-merger@latest
+# or
+git clone https://github.com/jot/firefox-password-merger
+cd firefox-password-merger
+go build -o fpm
+----
+
+== Usage
+
+=== Basic Workflow
+
+. *On your NAS*: Initialize git repo for your base password store
++
+[source,bash]
+----
+cd /nas/firefox/
+git init
+git add logins.json
+git commit -m "Initial password base"
+----
+
+. *On your machine*: Export Firefox passwords to `export.json`
++
+Firefox → Settings → Privacy & Security → Passwords → ⋯ → Export Passwords
+
+. *Merge into base*:
++
+[source,bash]
+----
+fpm /nas/firefox/logins.json ~/Downloads/export.json
+----
+
+. *Review and apply*:
++
+[source,bash]
+----
+fpm -f /nas/firefox/logins.json ~/Downloads/export.json
+----
+
+. *Commit changes*:
++
+[source,bash]
+----
+cd /nas/firefox/
+git add logins.json
+git commit -m "Merged passwords from laptop"
+----
+
+=== CLI Options
+
+[source,bash]
+----
+fpm [options] <passwords.csv> <export.csv>
+----
+
+*Options:*
+
+`-f`::
+Apply changes (default: dry-run)
+
+`-q`::
+Quiet mode (only errors/warnings)
+
+`-d`::
+Debug level 1 (default, summary + important changes)
+
+`-dd`::
+Debug level 2 (show all changes including metadata)
+
+*Examples:*
+
+[source,bash]
+----
+# Dry-run preview (default)
+fpm passwords.json export.json
+
+# Apply changes
+fpm -f passwords.json export.json
+
+# Verbose output
+fpm -dd passwords.json export.json
+
+# Quiet apply
+fpm -q -f passwords.json export.json
+----
+
+== Merge Algorithm
+
+=== Decision Logic
+
+For each unique credential `(hostname, username, formSubmitURL)`:
+
+[cols="2,2,3"]
+|===
+|Scenario |Decision |Reasoning
+
+|*Identical* (same core + metadata)
+|KEEP
+|No changes
+
+|*Same password, different metadata*
+|UPDATE metadata
+|Merge usage stats
+
+|*Different passwords*
+|Use newer `timePasswordChanged`
+|Most recent wins
+
+|*Only in export, new*
+|ADD
+|`timeCreated` > git commit time
+
+|*Only in export, old*
+|ASK or SKIP
+|Might be previously deleted
+
+|*In git history, deleted*
+|SKIP
+|Intentionally removed
+
+|*Only in base*
+|KEEP
+|May be machine-specific
+|===
+
+=== Conflict Resolution
+
+*Automatically resolved:*
+
+* Password updated on one machine (newer `timePasswordChanged` wins)
+* Metadata changes (merge to most recent values)
+* New passwords created after last git commit
+* Passwords deleted from git history
+
+*Requires user input:*
+
+* Different passwords with identical `timePasswordChanged` timestamps
+* Old passwords in export that never existed in git history
+
+=== Metadata Merging
+
+When same password exists in both files:
+
+* `timeLastUsed`: max (most recent)
+* `timesUsed`: sum (total usage)
+* `timeCreated`: min (earliest)
+* `timePasswordChanged`: from version with newer change
+
+== Output Format
+
+=== Summary View (default, `-d`)
+
+----
+╔═══════════════════════════════════════════════════════════╗
+║           FIREFOX PASSWORD MERGE SUMMARY                  ║
+╚═══════════════════════════════════════════════════════════╝
+
+🔴 CRITICAL - Deletions: 2
+   admin@old-server.com
+   user@deprecated-site.com
+
+🟠 HIGH - Password Changes: 1
+   user@banking.com (changed: 2024-09-15)
+
+🟡 MEDIUM - Additions: 5
+   new@service1.com, new@service2.com, new@service3.com
+   ... and 2 more
+
+🟢 LOW - Metadata Updates: 87
+   (Use -dd to see details)
+
+⚪ Unchanged: 245
+
+────────────────────────────────────────────────────────────
+Total: 340 credentials | [DRY-RUN]
+----
+
+=== Verbose View (`-dd`)
+
+Shows full details for all changes including all metadata updates.
+
+=== Quiet Mode (`-q`)
+
+Only shows errors and warnings, useful for scripts.
+
+== Git Integration
+
+=== Detection of Deleted Passwords
+
+The tool checks git history to find passwords that were previously committed but are now missing. This prevents re-adding passwords you intentionally deleted.
+
+*How it works:*
+
+. Parse current `passwords.csv` (HEAD)
+. Parse last 10 commits touching the file
+. Identify credentials that existed before but not now
+. Mark as "intentionally deleted"
+
+=== No Git History
+
+If `passwords.csv` is not in a git repo:
+
+* Falls back to conservative mode
+* Adds new passwords by default
+* Asks for confirmation on ambiguous cases
+
+== Security
+
+* *Passwords remain encrypted*: The tool works with Firefox's encrypted format
+* *No decryption needed*: Merges encrypted password blobs directly
+* *Backup created*: Automatic `.bak` file before applying changes (with timestamp)
+* *Dry-run default*: Must explicitly use `-f` to modify files
+
+== File Format
+
+Works with Firefox `logins.json` files containing:
+
+[source,json]
+----
+{
+  "logins": [
+    {
+      "hostname": "https://example.com",
+      "encryptedUsername": "...",
+      "encryptedPassword": "...",
+      "timeCreated": 1338544168000,
+      "timeLastUsed": 1729540123000,
+      "timePasswordChanged": 1725132000000,
+      "timesUsed": 42
+    }
+  ]
+}
+----
+
+== Limitations
+
+* Only works with Firefox password exports (`logins.json`)
+* Git history checking limited to last 10 commits (performance)
+* Interactive mode requires terminal input
+* Does not decrypt passwords (works with encrypted data only)
+
+== Contributing
+
+Issues and pull requests welcome!
+
+== License
+
+MIT
+
+== Author
+
+Built for users who want local password sync without cloud storage.

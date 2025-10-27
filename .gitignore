@@ -1,0 +1,32 @@
+# Binaries
+fpm
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test files
+*.test
+*.out
+/test/
+
+# Backups
+*.bak
+*.bak.*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Sensitive data (just in case)
+logins.json
+passwords.csv
+export.csv
+*.json.bak*
