@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -167,7 +168,19 @@ func getCol(record []string, colMap map[string]int, name string) string {
 }
 
 // SaveCredentialFile saves a CredentialDB to a CSV file in Firefox format
-func SaveCredentialFile(path string, db *CredentialDB) error {
+func SaveCredentialFile(path string, db *CredentialDB, cfg Config) error {
+	// Sort if requested
+	if cfg.Sort {
+		sort.Slice(db.Credentials, func(i, j int) bool {
+			// Sort by URL first
+			if db.Credentials[i].URL != db.Credentials[j].URL {
+				return db.Credentials[i].URL < db.Credentials[j].URL
+			}
+			// Then by username
+			return db.Credentials[i].Username < db.Credentials[j].Username
+		})
+	}
+
 	// Create backup
 	backupPath := path + ".bak." + time.Now().Format("20060102-150405")
 	if err := copyFile(path, backupPath); err != nil {

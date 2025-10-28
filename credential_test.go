@@ -100,7 +100,7 @@ func TestSaveCredentialFile_FirefoxFormat(t *testing.T) {
 	defer os.Remove(tmpfile.Name() + ".bak.*") // Backup cleanup
 	tmpfile.Close()
 
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -160,7 +160,7 @@ func TestSaveCredentialFile_WithQuotedRealm(t *testing.T) {
 	defer os.Remove(tmpfile.Name())
 	tmpfile.Close()
 
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -407,7 +407,7 @@ func TestFirefoxCSVQuirks_CRLF_LineEndings(t *testing.T) {
 	defer os.Remove(tmpfile.Name())
 	tmpfile.Close()
 
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -455,7 +455,7 @@ func TestFirefoxCSVQuirks_EmptyHttpRealm_Unquoted(t *testing.T) {
 	defer os.Remove(tmpfile.Name())
 	tmpfile.Close()
 
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -501,7 +501,7 @@ func TestFirefoxCSVQuirks_NonEmptyHttpRealm_Quoted(t *testing.T) {
 	defer os.Remove(tmpfile.Name())
 	tmpfile.Close()
 
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -574,7 +574,7 @@ func TestFirefoxCSVQuirks_QuoteEscaping(t *testing.T) {
 	defer os.Remove(tmpfile.Name())
 	tmpfile.Close()
 
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -634,7 +634,7 @@ func TestFirefoxCSVQuirks_AllFieldsQuoted(t *testing.T) {
 	defer os.Remove(tmpfile.Name())
 	tmpfile.Close()
 
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -718,7 +718,7 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	tmpfile.Close()
 
 	// Save
-	if err := SaveCredentialFile(tmpfile.Name(), db); err != nil {
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{}); err != nil {
 		t.Fatalf("SaveCredentialFile failed: %v", err)
 	}
 
@@ -742,6 +742,85 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 		}
 		if !orig.MetadataEquals(loaded) {
 			t.Errorf("Credential %d: MetadataEquals failed", i)
+		}
+	}
+}
+
+func TestSaveCredentialFile_Sorting(t *testing.T) {
+	// Create unsorted credentials
+	db := &CredentialDB{
+		Credentials: []Credential{
+			{
+				URL:                 "https://www.zzz.com",
+				Username:            "user1",
+				Password:            "pass1",
+				FormActionOrigin:    "https://www.zzz.com",
+				GUID:                "{11111111-1111-1111-1111-111111111111}",
+				TimeCreated:         1000,
+				TimeLastUsed:        2000,
+				TimePasswordChanged: 3000,
+			},
+			{
+				URL:                 "https://www.aaa.com",
+				Username:            "zuser",
+				Password:            "pass2",
+				FormActionOrigin:    "https://www.aaa.com",
+				GUID:                "{22222222-2222-2222-2222-222222222222}",
+				TimeCreated:         1000,
+				TimeLastUsed:        2000,
+				TimePasswordChanged: 3000,
+			},
+			{
+				URL:                 "https://www.aaa.com",
+				Username:            "auser",
+				Password:            "pass3",
+				FormActionOrigin:    "https://www.aaa.com",
+				GUID:                "{33333333-3333-3333-3333-333333333333}",
+				TimeCreated:         1000,
+				TimeLastUsed:        2000,
+				TimePasswordChanged: 3000,
+			},
+		},
+	}
+
+	tmpfile, err := os.CreateTemp("", "test_sort_*.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmpfile.Name())
+	tmpfile.Close()
+
+	// Save with sorting enabled
+	if err := SaveCredentialFile(tmpfile.Name(), db, Config{Sort: true}); err != nil {
+		t.Fatalf("SaveCredentialFile failed: %v", err)
+	}
+
+	// Load back
+	loaded, err := LoadCredentialFile(tmpfile.Name())
+	if err != nil {
+		t.Fatalf("LoadCredentialFile failed: %v", err)
+	}
+
+	// Verify sorting: should be sorted by URL, then username
+	expected := []struct {
+		URL      string
+		Username string
+	}{
+		{"https://www.aaa.com", "auser"},
+		{"https://www.aaa.com", "zuser"},
+		{"https://www.zzz.com", "user1"},
+	}
+
+	if len(loaded.Credentials) != len(expected) {
+		t.Fatalf("Credential count mismatch: got %d, want %d", len(loaded.Credentials), len(expected))
+	}
+
+	for i, exp := range expected {
+		if loaded.Credentials[i].URL != exp.URL {
+			t.Errorf("Credential %d: URL = %q, want %q", i, loaded.Credentials[i].URL, exp.URL)
+		}
+		if loaded.Credentials[i].Username != exp.Username {
+			t.Errorf("Credential %d: Username = %q, want %q", i, loaded.Credentials[i].Username, exp.Username)
 		}
 	}
 }

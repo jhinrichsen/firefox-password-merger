@@ -15,6 +15,7 @@ type Config struct {
 	Apply      bool
 	Quiet      bool
 	DebugLevel int
+	Sort       bool
 }
 
 func main() {
@@ -24,6 +25,7 @@ func main() {
 	flag.BoolVar(&cfg.Apply, "f", false, "Apply changes to passwords.csv")
 	flag.BoolVar(&cfg.Quiet, "q", false, "Quiet mode (only errors/warnings)")
 	flag.IntVar(&debugCount, "d", 1, "Debug level: 0=quiet, 1=summary, 2=verbose")
+	flag.BoolVar(&cfg.Sort, "sort", false, "Sort output by URL and username")
 
 	// Support -dd syntax
 	origArgs := os.Args[1:]
@@ -45,11 +47,13 @@ func main() {
 		fmt.Fprintf(os.Stderr, "  -q        Quiet mode (same as -d=0, only errors/warnings)\n")
 		fmt.Fprintf(os.Stderr, "  -d        Debug level 1 (default): summary + important changes\n")
 		fmt.Fprintf(os.Stderr, "  -dd       Debug level 2: show all changes including metadata\n")
+		fmt.Fprintf(os.Stderr, "  -sort     Sort output by URL and username (easier manual review)\n")
 		fmt.Fprintf(os.Stderr, "\nExamples:\n")
 		fmt.Fprintf(os.Stderr, "  fpm passwords.csv export.csv       # Dry-run with summary\n")
 		fmt.Fprintf(os.Stderr, "  fpm -f passwords.csv export.csv    # Apply changes\n")
 		fmt.Fprintf(os.Stderr, "  fpm -dd passwords.csv export.csv   # Show everything\n")
 		fmt.Fprintf(os.Stderr, "  fpm -q -f passwords.csv export.csv # Apply quietly\n")
+		fmt.Fprintf(os.Stderr, "  fpm -f -sort passwords.csv export.csv # Apply and sort output\n")
 	}
 
 	flag.Parse()
@@ -116,7 +120,7 @@ func run(passwordsPath, exportPath string, cfg Config) error {
 	}
 
 	// Apply changes
-	if err := SaveCredentialFile(passwordsPath, result.Merged); err != nil {
+	if err := SaveCredentialFile(passwordsPath, result.Merged, cfg); err != nil {
 		return fmt.Errorf("saving merged file: %w", err)
 	}
 

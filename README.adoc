@@ -103,6 +103,9 @@ Debug level 1 (default, summary + important changes)
 `-dd`::
 Debug level 2 (show all changes including metadata)
 
+`-sort`::
+Sort output by URL and username (makes manual review easier, helps spot case-variation duplicates)
+
 *Examples:*
 
 [source,bash]
@@ -118,6 +121,9 @@ fpm -dd passwords.csv export.csv
 
 # Quiet apply
 fpm -q -f passwords.csv export.csv
+
+# Apply and sort output (helps spot duplicates)
+fpm -f -sort passwords.csv export.csv
 ----
 
 == Merge Algorithm
@@ -368,6 +374,36 @@ Quotes within field values are escaped using double quotes: `"pass""word"` repre
 All fields except empty `httpRealm` are always quoted, even if they don't contain special characters.
 
 These quirks are tested explicitly in the test suite (`TestFirefoxCSVQuirks_*`) to ensure compatibility with actual Firefox exports.
+
+=== Firefox Import Quirks
+
+When importing a merged CSV file back into Firefox, you may encounter the following issues:
+
+*Duplicate GUID Error:* "Error: Missing field"::
+If the CSV contains two rows with the same GUID but different URLs or usernames, Firefox will import the first entry successfully and report "Error: Missing field" for the second entry. This confusing error message actually indicates a duplicate GUID conflict.
++
+*Resolution:* Ensure all GUIDs in the merged file are unique. The tool does not currently detect or fix duplicate GUIDs automatically.
+
+*Case-Insensitive Duplicate Detection (Probable):* "Error: Missing field"::
+Firefox appears to perform case-insensitive duplicate detection during import. If you have two entries for the same website with usernames that differ only by case (e.g., `user@example.com` and `USER@example.com`), Firefox will likely import the first entry alphabetically and reject the second with "Error: Missing field". This behavior has been observed but not verified in Firefox source code.
++
+[source,csv]
+----
+# Both entries present in CSV
+"https://example.com","user@example.com","pass1",,...
+"https://example.com","USER@example.com","pass2",,...
+
+# Firefox imports only one, reports "Missing field" for the other
+----
++
+*Resolution:* Before importing, review the sorted CSV file for case variations of the same username. Use the `-sort` flag to make these duplicates easier to spot:
++
+[source,bash]
+----
+fpm -f -sort passwords.csv export.csv
+----
++
+Remove duplicate entries manually, keeping only the preferred case variation.
 
 == Limitations
 

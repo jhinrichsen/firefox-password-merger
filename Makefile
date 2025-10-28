@@ -24,9 +24,11 @@ clean: ## Remove build artifacts
 		coverage.xml \
 		test.log
 
+$(HOME)/.local/bin/$(BINARY_NAME): $(BINARY_NAME)
+	cp $(BINARY_NAME) $@
+
 .PHONY: install
-install: build ## Install the binary to $GOPATH/bin
-	$(GO) install $(LDFLAGS)
+install: $(HOME)/.local/bin/$(BINARY_NAME) ## Install the binary to ~/.local/bin
 
 .PHONY: test
 test: ## Run tests
