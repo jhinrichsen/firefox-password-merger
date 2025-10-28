@@ -96,10 +96,7 @@ func run(passwordsPath, exportPath string, cfg Config) error {
 
 	// Perform merge
 	merger := NewMerger(cfg, gitInfo)
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		return fmt.Errorf("merge failed: %w", err)
-	}
+	result := merger.Merge(base, export)
 
 	// Display results
 	DisplayResult(result, cfg)

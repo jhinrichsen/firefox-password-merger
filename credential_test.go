@@ -300,6 +300,83 @@ func TestLoadCredentialFile_PasswordWithQuotes(t *testing.T) {
 	}
 }
 
+func TestLoadCredentialFile_MalformedTimestamp(t *testing.T) {
+	tests := []struct {
+		name      string
+		timeValue string
+		wantErr   string
+	}{
+		{
+			name:      "non-numeric timeCreated",
+			timeValue: "\"https://example.com\",\"user\",\"pass\",,\"https://example.com\",\"{11111111-1111-1111-1111-111111111111}\",\"not-a-number\",\"2000\",\"3000\"\r\n",
+			wantErr:   "invalid timeCreated value",
+		},
+		{
+			name:      "non-numeric timeLastUsed",
+			timeValue: "\"https://example.com\",\"user\",\"pass\",,\"https://example.com\",\"{11111111-1111-1111-1111-111111111111}\",\"1000\",\"invalid\",\"3000\"\r\n",
+			wantErr:   "invalid timeLastUsed value",
+		},
+		{
+			name:      "non-numeric timePasswordChanged",
+			timeValue: "\"https://example.com\",\"user\",\"pass\",,\"https://example.com\",\"{11111111-1111-1111-1111-111111111111}\",\"1000\",\"2000\",\"bad\"\r\n",
+			wantErr:   "invalid timePasswordChanged value",
+		},
+		{
+			name:      "float value for timestamp",
+			timeValue: "\"https://example.com\",\"user\",\"pass\",,\"https://example.com\",\"{11111111-1111-1111-1111-111111111111}\",\"123.456\",\"2000\",\"3000\"\r\n",
+			wantErr:   "invalid timeCreated value",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			csvContent := "\"url\",\"username\",\"password\",\"httpRealm\",\"formActionOrigin\",\"guid\",\"timeCreated\",\"timeLastUsed\",\"timePasswordChanged\"\r\n" + tt.timeValue
+
+			tmpfile, err := os.CreateTemp("", "test_*.csv")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.Remove(tmpfile.Name())
+
+			tmpfile.Write([]byte(csvContent))
+			tmpfile.Close()
+
+			_, err = LoadCredentialFile(tmpfile.Name())
+			if err == nil {
+				t.Errorf("Expected error for malformed timestamp, got nil")
+			} else if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("Expected error containing %q, got: %v", tt.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestLoadCredentialFile_EmptyTimestampsOK(t *testing.T) {
+	// Empty timestamps should be allowed (set to 0)
+	csvContent := "\"url\",\"username\",\"password\",\"httpRealm\",\"formActionOrigin\",\"guid\",\"timeCreated\",\"timeLastUsed\",\"timePasswordChanged\"\r\n" +
+		"\"https://example.com\",\"user\",\"pass\",,\"https://example.com\",\"{11111111-1111-1111-1111-111111111111}\",\"\",\"\",\"\"\r\n"
+
+	tmpfile, err := os.CreateTemp("", "test_*.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmpfile.Name())
+
+	tmpfile.Write([]byte(csvContent))
+	tmpfile.Close()
+
+	db, err := LoadCredentialFile(tmpfile.Name())
+	if err != nil {
+		t.Fatalf("Empty timestamps should be allowed, got error: %v", err)
+	}
+
+	cred := db.Credentials[0]
+	if cred.TimeCreated != 0 || cred.TimeLastUsed != 0 || cred.TimePasswordChanged != 0 {
+		t.Errorf("Expected all timestamps to be 0 for empty values, got: created=%d, used=%d, changed=%d",
+			cred.TimeCreated, cred.TimeLastUsed, cred.TimePasswordChanged)
+	}
+}
+
 // ============================================================================
 // Firefox CSV Format Quirks Tests
 // ============================================================================

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,14 @@ type GitInfo struct {
 	LastCommitTime time.Time
 	DeletedLogins  map[string]bool // Key -> was deleted
 	Available      bool
+}
+
+// commitHashPattern matches valid git commit hashes (7-40 hex chars)
+var commitHashPattern = regexp.MustCompile(`^[a-f0-9]{7,40}$`)
+
+// isValidCommitHash validates that a string is a valid git commit hash
+func isValidCommitHash(hash string) bool {
+	return commitHashPattern.MatchString(hash)
 }
 
 // GetGitInfo extracts git information for a file
@@ -45,8 +54,9 @@ func GetGitInfo(filePath string) (*GitInfo, error) {
 
 	if len(output) > 0 {
 		var timestamp int64
-		fmt.Sscanf(strings.TrimSpace(string(output)), "%d", &timestamp)
-		info.LastCommitTime = time.Unix(timestamp, 0)
+		if _, err := fmt.Sscanf(strings.TrimSpace(string(output)), "%d", &timestamp); err == nil {
+			info.LastCommitTime = time.Unix(timestamp, 0)
+		}
 	}
 
 	// Get deleted logins by comparing current with history
@@ -109,6 +119,12 @@ func getDeletedLogins(repoDir, fileName string) (map[string]bool, error) {
 
 // getLoginsAtCommit retrieves the CSV content at a specific commit
 func getLoginsAtCommit(repoDir, fileName, commit string) ([]Credential, error) {
+	// Validate commit hash to prevent command injection
+	if !isValidCommitHash(commit) {
+		return nil, fmt.Errorf("invalid commit hash: %s", commit)
+	}
+
+	// #nosec G204 - commit validated above via isValidCommitHash (pattern: ^[a-f0-9]{7,40}$)
 	cmd := exec.Command("git", "-C", repoDir, "show", fmt.Sprintf("%s:%s", commit, fileName))
 	output, err := cmd.Output()
 	if err != nil {
@@ -140,7 +156,7 @@ func getLoginsAtCommit(repoDir, fileName, commit string) ([]Credential, error) {
 	credentials := make([]Credential, 0, len(records))
 	for _, record := range records {
 		if len(record) != len(header) {
-			continue // Skip malformed rows
+			continue // Skip malformed rows in historical data
 		}
 
 		cred := Credential{
@@ -152,15 +168,28 @@ func getLoginsAtCommit(repoDir, fileName, commit string) ([]Credential, error) {
 			GUID:             getCol(record, colMap, "guid"),
 		}
 
-		// Parse timestamps
+		// Parse timestamps - skip row if timestamps are malformed in historical data
 		if val := getCol(record, colMap, "timeCreated"); val != "" {
-			cred.TimeCreated, _ = strconv.ParseInt(val, 10, 64)
+			parsed, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				// Skip corrupted historical data rather than failing entire operation
+				continue
+			}
+			cred.TimeCreated = parsed
 		}
 		if val := getCol(record, colMap, "timeLastUsed"); val != "" {
-			cred.TimeLastUsed, _ = strconv.ParseInt(val, 10, 64)
+			parsed, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				continue
+			}
+			cred.TimeLastUsed = parsed
 		}
 		if val := getCol(record, colMap, "timePasswordChanged"); val != "" {
-			cred.TimePasswordChanged, _ = strconv.ParseInt(val, 10, 64)
+			parsed, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				continue
+			}
+			cred.TimePasswordChanged = parsed
 		}
 
 		credentials = append(credentials, cred)
@@ -211,7 +240,10 @@ func ShowGitStatus(filePath string) {
 	fileName := filepath.Base(filePath)
 
 	cmd := exec.Command("git", "-C", dir, "diff", "--", fileName)
-	output, _ := cmd.Output()
+	output, err := cmd.Output()
+	if err != nil {
+		return // Silently fail if diff can't be shown
+	}
 
 	if len(output) > 0 {
 		fmt.Println("\nGit diff preview:")

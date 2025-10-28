@@ -129,15 +129,27 @@ func LoadCredentialFile(path string) (*CredentialDB, error) {
 			GUID:             getCol(record, colMap, "guid"),
 		}
 
-		// Parse timestamps
+		// Parse timestamps - return error if non-empty value can't be parsed
 		if val := getCol(record, colMap, "timeCreated"); val != "" {
-			cred.TimeCreated, _ = strconv.ParseInt(val, 10, 64)
+			parsed, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("line %d: invalid timeCreated value %q: %w", i+2, val, err)
+			}
+			cred.TimeCreated = parsed
 		}
 		if val := getCol(record, colMap, "timeLastUsed"); val != "" {
-			cred.TimeLastUsed, _ = strconv.ParseInt(val, 10, 64)
+			parsed, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("line %d: invalid timeLastUsed value %q: %w", i+2, val, err)
+			}
+			cred.TimeLastUsed = parsed
 		}
 		if val := getCol(record, colMap, "timePasswordChanged"); val != "" {
-			cred.TimePasswordChanged, _ = strconv.ParseInt(val, 10, 64)
+			parsed, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("line %d: invalid timePasswordChanged value %q: %w", i+2, val, err)
+			}
+			cred.TimePasswordChanged = parsed
 		}
 
 		db.Credentials = append(db.Credentials, cred)

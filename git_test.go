@@ -79,10 +79,7 @@ func TestMerger_WithGitInfo_NewAfterCommit(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{}}
 	export := &CredentialDB{Credentials: []Credential{newCred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	// Should add it because it's new (created after commit)
 	adds := result.GetChangesByType(ChangeAdd)
@@ -116,10 +113,7 @@ func TestMerger_WithGitInfo_OldPasswordNotInHistory(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{}}
 	export := &CredentialDB{Credentials: []Credential{oldCred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	// Should create conflict because it's old and not in git history
 	if len(result.Ambiguous) != 1 {
@@ -153,10 +147,7 @@ func TestMerger_WithGitInfo_DeletedCredential(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{}}
 	export := &CredentialDB{Credentials: []Credential{deletedCred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	// Should skip it because it was deleted from git
 	skips := result.GetChangesByType(ChangeSkip)
@@ -195,14 +186,41 @@ func TestMerger_WithGitInfo_UsedAfterCommit(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{}}
 	export := &CredentialDB{Credentials: []Credential{cred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	// Should add it because it was used after commit
 	adds := result.GetChangesByType(ChangeAdd)
 	if len(adds) != 1 {
 		t.Errorf("Expected 1 ChangeAdd for recently used credential, got %d", len(adds))
+	}
+}
+
+func TestIsValidCommitHash(t *testing.T) {
+	tests := []struct {
+		name  string
+		hash  string
+		valid bool
+	}{
+		{"short hash (7 chars)", "abc1234", true},
+		{"full hash (40 chars)", "abc1234567890abcdef1234567890abcdef1234", true},
+		{"medium hash (20 chars)", "abc1234567890abcdef1", true},
+		{"uppercase (invalid)", "ABC1234", false},
+		{"too short (6 chars)", "abc123", false},
+		{"too long (41 chars)", "abc1234567890abcdef1234567890abcdef123456", false},
+		{"contains spaces", "abc 1234", false},
+		{"contains invalid chars", "abc123g", false},
+		{"empty string", "", false},
+		{"special chars", "abc!234", false},
+		{"git ref name", "HEAD", false},
+		{"branch name", "main", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := isValidCommitHash(tt.hash)
+			if result != tt.valid {
+				t.Errorf("isValidCommitHash(%q) = %v, want %v", tt.hash, result, tt.valid)
+			}
+		})
 	}
 }

@@ -84,7 +84,7 @@ func NewMerger(cfg Config, gitInfo *GitInfo) *Merger {
 }
 
 // Merge performs the merge between base (passwords.csv) and export
-func (m *Merger) Merge(base, export *CredentialDB) (*MergeResult, error) {
+func (m *Merger) Merge(base, export *CredentialDB) *MergeResult {
 	result := &MergeResult{
 		Merged: &CredentialDB{
 			Credentials: []Credential{},
@@ -154,7 +154,7 @@ func (m *Merger) Merge(base, export *CredentialDB) (*MergeResult, error) {
 		}
 	}
 
-	return result, nil
+	return result
 }
 
 // decideChange implements the merge decision logic
@@ -174,7 +174,7 @@ func (m *Merger) decideChange(key string, base, export *Credential) Change {
 	}
 
 	// Case 3: In both files
-	return m.handleBoth(key, base, export)
+	return m.handleBoth(base, export)
 }
 
 // handleAddition decides what to do with a login only in export
@@ -228,7 +228,7 @@ func (m *Merger) handleAddition(key string, export *Credential) Change {
 }
 
 // handleBoth decides what to do when login exists in both files
-func (m *Merger) handleBoth(key string, base, export *Credential) Change {
+func (m *Merger) handleBoth(base, export *Credential) Change {
 	// Check if core credentials are identical
 	if base.CoreEquals(export) {
 		// Same password, check metadata

@@ -239,6 +239,38 @@ If `passwords.csv` is not in a git repo:
 * Adds new passwords by default
 * Asks for confirmation on ambiguous cases
 
+== Git Implementation
+
+=== Why External Git Command vs Go Library?
+
+This tool uses the external `git` command instead of a Go git library (like go-git). Here's the rationale:
+
+*Advantages of external git command:*
+
+* *Zero dependencies*: No additional Go dependencies for git operations
+* *Smaller binary*: No 5-10MB library overhead
+* *Simple operations*: Our git needs are basic (log, show, diff, commit)
+* *User familiarity*: Users likely already have git installed for password versioning
+* *Readable code*: `git show commit:file` is clearer than library-specific APIs
+* *Platform consistency*: System git respects user's git config and behavior
+
+*Disadvantages of external git command:*
+
+* *External dependency*: Requires git binary to be installed and in PATH
+* *Platform variations*: Git behavior can vary slightly across platforms
+* *Process overhead*: Spawning processes is slower than in-process calls
+* *Error parsing*: Must parse text output instead of structured errors
+* *Security considerations*: Need to validate inputs to prevent command injection
+
+=== Input Validation
+
+To prevent security issues when using external git commands, this tool:
+
+* Validates commit hashes match the pattern `^[a-f0-9]{7,40}$`
+* Uses `-C directory` flag instead of `cd` to avoid directory traversal
+* Never passes user input directly to git commands without validation
+* Uses fixed arguments for git operations where possible
+
 == Security
 
 * *Plaintext passwords*: Firefox CSV export contains unencrypted passwords - handle with care!

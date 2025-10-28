@@ -55,10 +55,7 @@ func TestMerger_BothIdentical(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{cred}}
 	export := &CredentialDB{Credentials: []Credential{cred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	if len(result.Merged.Credentials) != 1 {
 		t.Errorf("Expected 1 merged credential, got %d", len(result.Merged.Credentials))
@@ -85,10 +82,7 @@ func TestMerger_OnlyInBase(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{cred}}
 	export := &CredentialDB{Credentials: []Credential{}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	if len(result.Merged.Credentials) != 1 {
 		t.Errorf("Expected 1 merged credential, got %d", len(result.Merged.Credentials))
@@ -116,10 +110,7 @@ func TestMerger_OnlyInExport_NoGit(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{}}
 	export := &CredentialDB{Credentials: []Credential{cred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	if len(result.Merged.Credentials) != 1 {
 		t.Errorf("Expected 1 merged credential, got %d", len(result.Merged.Credentials))
@@ -150,10 +141,7 @@ func TestMerger_PasswordUpdate_ExportNewer(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{baseCred}}
 	export := &CredentialDB{Credentials: []Credential{exportCred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	if len(result.Merged.Credentials) != 1 {
 		t.Fatalf("Expected 1 merged credential, got %d", len(result.Merged.Credentials))
@@ -188,10 +176,7 @@ func TestMerger_PasswordUpdate_BaseNewer(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{baseCred}}
 	export := &CredentialDB{Credentials: []Credential{exportCred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	if result.Merged.Credentials[0].Password != "newpass" {
 		t.Error("Should keep newer password from base")
@@ -223,10 +208,7 @@ func TestMerger_MetadataUpdate(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{baseCred}}
 	export := &CredentialDB{Credentials: []Credential{exportCred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	if result.Merged.Credentials[0].TimeLastUsed != 5000 {
 		t.Error("Should merge metadata with newer TimeLastUsed")
@@ -257,10 +239,7 @@ func TestMerger_Conflict_SameTimestamp(t *testing.T) {
 	base := &CredentialDB{Credentials: []Credential{baseCred}}
 	export := &CredentialDB{Credentials: []Credential{exportCred}}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	if len(result.Ambiguous) != 1 {
 		t.Errorf("Expected 1 ambiguous conflict, got %d", len(result.Ambiguous))
@@ -367,10 +346,7 @@ func TestMerger_MultipleCredentials(t *testing.T) {
 		},
 	}
 
-	result, err := merger.Merge(base, export)
-	if err != nil {
-		t.Fatalf("Merge failed: %v", err)
-	}
+	result := merger.Merge(base, export)
 
 	// Should have: 1 updated, 1 kept from base, 1 added from export = 3 total
 	if len(result.Merged.Credentials) != 3 {
