@@ -3,45 +3,38 @@ package main
 import (
 	"fmt"
 	"strings"
-
-	"github.com/charmbracelet/lipgloss"
 )
 
 // Styles
 var (
 	// Priority styles
-	CriticalStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FF0000"))
-	HighStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFA500"))
-	MediumStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FFFF"))
-	LowStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("#00FF00"))
-	QuietStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#888888"))
+	CriticalStyle = NewStyle().Bold(true).Foreground("#FF0000")
+	HighStyle     = NewStyle().Bold(true).Foreground("#FFA500")
+	MediumStyle   = NewStyle().Foreground("#00FFFF")
+	LowStyle      = NewStyle().Foreground("#00FF00")
+	QuietStyle    = NewStyle().Foreground("#888888")
 
 	// UI styles
-	TitleStyle = lipgloss.NewStyle().
+	TitleStyle = NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Background(lipgloss.Color("#874BFD")).
+			Foreground("#FFFFFF").
+			Background("#874BFD").
 			Padding(0, 2).
 			MarginBottom(1)
 
-	BoxStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("#874BFD")).
-			Padding(0, 1)
-
-	DetailStyle = lipgloss.NewStyle().
-			Border(lipgloss.NormalBorder(), false, false, false, true).
-			BorderForeground(lipgloss.Color("#666666")).
+	DetailStyle = NewStyle().
+			BorderLeft(true).
+			BorderForeground("#666666").
 			PaddingLeft(1).
 			MarginLeft(2)
 
-	SuccessStyle = lipgloss.NewStyle().
+	SuccessStyle = NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Color("#00FF00"))
+			Foreground("#00FF00")
 
-	WarningStyle = lipgloss.NewStyle().
+	WarningStyle = NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Color("#FFAA00"))
+			Foreground("#FFAA00")
 )
 
 // DisplayResult shows the merge result based on debug level
@@ -110,7 +103,7 @@ func DisplayResult(result *MergeResult, cfg Config) {
 }
 
 // displaySection shows a section of changes
-func displaySection(title string, style lipgloss.Style, changes []Change, debugLevel int, showDetails bool) {
+func displaySection(title string, style Style, changes []Change, debugLevel int, showDetails bool) {
 	fmt.Println(style.Render(fmt.Sprintf("%s: %d", title, len(changes))))
 
 	if !showDetails || debugLevel < 1 {
