@@ -309,6 +309,11 @@ Modern software supply chain attacks target dependency ecosystems. A single comp
 * *Audit simplicity*: Only need to audit this codebase + Go stdlib
 * *Build reproducibility*: Builds are deterministic with locked Go version
 * *Long-term stability*: No breakage from upstream dependency changes
+* *Static linking*: Binary has no shared library dependencies (no libc, no LD_PRELOAD attacks, no `/usr/lib` compromise vectors)
+
+*Runtime external dependencies:*
+
+The only external binary this tool executes is `git` (when operating on git-tracked password files). This is the sole external attack vector at runtime. The tool validates all inputs to git commands (commit hash validation, fixed arguments, etc.) to minimize command injection risks.
 
 This tool will build and run identically in 5+ years with the same Go toolchain.
 
