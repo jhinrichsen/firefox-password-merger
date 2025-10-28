@@ -278,6 +278,40 @@ To prevent security issues when using external git commands, this tool:
 * *Dry-run default*: Must explicitly use `-f` to modify files
 * *Git-tracked base*: Keep `passwords.csv` in a private git repository with appropriate permissions
 
+== Dependencies and Supply Chain Security
+
+This project has *zero external dependencies* (Go standard library only).
+
+=== Why This Matters
+
+Modern software supply chain attacks target dependency ecosystems. A single compromised package can affect thousands of downstream projects. For a password management tool, the attack surface must be minimal.
+
+*Comparison with similar tools:*
+
+[cols="2,1,1"]
+|===
+|Tool |Direct Deps |Total Packages
+
+|*firefox-password-merger*
+|*0*
+|*0*
+
+|KeeWeb v1.18.7 (JavaScript)
+|93
+|2,032
+
+|===
+
+*Attack surface reduction:*
+
+* *No supply chain risk*: Cannot be compromised via dependency poisoning
+* *No automated updates*: Dependabot/Renovate removed (nothing to update)
+* *Audit simplicity*: Only need to audit this codebase + Go stdlib
+* *Build reproducibility*: Builds are deterministic with locked Go version
+* *Long-term stability*: No breakage from upstream dependency changes
+
+This tool will build and run identically in 5+ years with the same Go toolchain.
+
 == File Format
 
 Works with Firefox password CSV exports containing:
