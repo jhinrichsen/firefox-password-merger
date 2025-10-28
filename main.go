@@ -76,12 +76,12 @@ func main() {
 
 func run(passwordsPath, exportPath string, cfg Config) error {
 	// Load files
-	base, err := LoadLoginFile(passwordsPath)
+	base, err := LoadCredentialFile(passwordsPath)
 	if err != nil {
 		return fmt.Errorf("loading passwords.csv: %w", err)
 	}
 
-	export, err := LoadLoginFile(exportPath)
+	export, err := LoadCredentialFile(exportPath)
 	if err != nil {
 		return fmt.Errorf("loading export.csv: %w", err)
 	}
@@ -119,7 +119,7 @@ func run(passwordsPath, exportPath string, cfg Config) error {
 	}
 
 	// Apply changes
-	if err := SaveLoginFile(passwordsPath, result.Merged); err != nil {
+	if err := SaveCredentialFile(passwordsPath, result.Merged); err != nil {
 		return fmt.Errorf("saving merged file: %w", err)
 	}
 

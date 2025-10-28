@@ -3,6 +3,13 @@
 :toc-placement!:
 :toclevels: 3
 
+image:https://img.shields.io/badge/GitLab-main-FCA121?logo=gitlab[GitLab,link=https://gitlab.com/jhinrichsen/firefox-password-merger]
+image:https://img.shields.io/badge/GitHub-mirror-181717?logo=github[GitHub,link=https://github.com/jhinrichsen/firefox-password-merger]
+image:https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go[Go Version]
+image:https://img.shields.io/badge/License-AGPLv3-blue.svg[License,link=LICENSE]
+image:https://goreportcard.com/badge/gitlab.com/jhinrichsen/firefox-password-merger[Go Report Card,link=https://goreportcard.com/report/gitlab.com/jhinrichsen/firefox-password-merger]
+image:https://codecov.io/gl/jhinrichsen/firefox-password-merger/branch/main/graph/badge.svg[Coverage,link=https://codecov.io/gl/jhinrichsen/firefox-password-merger]
+
 A smart CLI tool to merge Firefox password databases from different machines into a single git-tracked source of truth.
 
 toc::[]
@@ -25,9 +32,9 @@ Firefox has built-in sync, but some users prefer *not to share passwords online*
 
 [source,bash]
 ----
-go install github.com/jot/firefox-password-merger@latest
+go install gitlab.com/jhinrichsen/firefox-password-merger@latest
 # or
-git clone https://github.com/jot/firefox-password-merger
+git clone https://gitlab.com/jhinrichsen/firefox-password-merger.git
 cd firefox-password-merger
 go build -o fpm
 ----
@@ -42,26 +49,28 @@ go build -o fpm
 ----
 cd /nas/firefox/
 git init
-git add logins.json
+git add passwords.csv
 git commit -m "Initial password base"
 ----
 
-. *On your machine*: Export Firefox passwords to `export.json`
+. *On your machine*: Export Firefox passwords to `export.csv`
 +
 Firefox → Settings → Privacy & Security → Passwords → ⋯ → Export Passwords
++
+NOTE: Save the exported CSV file (Firefox export format with plaintext passwords)
 
 . *Merge into base*:
 +
 [source,bash]
 ----
-fpm /nas/firefox/logins.json ~/Downloads/export.json
+fpm /nas/firefox/passwords.csv ~/Downloads/export.csv
 ----
 
 . *Review and apply*:
 +
 [source,bash]
 ----
-fpm -f /nas/firefox/logins.json ~/Downloads/export.json
+fpm -f /nas/firefox/passwords.csv ~/Downloads/export.csv
 ----
 
 . *Commit changes*:
@@ -69,7 +78,7 @@ fpm -f /nas/firefox/logins.json ~/Downloads/export.json
 [source,bash]
 ----
 cd /nas/firefox/
-git add logins.json
+git add passwords.csv
 git commit -m "Merged passwords from laptop"
 ----
 
@@ -99,23 +108,23 @@ Debug level 2 (show all changes including metadata)
 [source,bash]
 ----
 # Dry-run preview (default)
-fpm passwords.json export.json
+fpm passwords.csv export.csv
 
 # Apply changes
-fpm -f passwords.json export.json
+fpm -f passwords.csv export.csv
 
 # Verbose output
-fpm -dd passwords.json export.json
+fpm -dd passwords.csv export.csv
 
 # Quiet apply
-fpm -q -f passwords.json export.json
+fpm -q -f passwords.csv export.csv
 ----
 
 == Merge Algorithm
 
 === Decision Logic
 
-For each unique credential `(hostname, username, formSubmitURL)`:
+For each unique credential `(url, username, formActionOrigin)`:
 
 [cols="2,2,3"]
 |===
@@ -169,7 +178,6 @@ For each unique credential `(hostname, username, formSubmitURL)`:
 When same password exists in both files:
 
 * `timeLastUsed`: max (most recent)
-* `timesUsed`: sum (total usage)
 * `timeCreated`: min (earliest)
 * `timePasswordChanged`: from version with newer change
 
@@ -233,38 +241,69 @@ If `passwords.csv` is not in a git repo:
 
 == Security
 
-* *Passwords remain encrypted*: The tool works with Firefox's encrypted format
-* *No decryption needed*: Merges encrypted password blobs directly
+* *Plaintext passwords*: Firefox CSV export contains unencrypted passwords - handle with care!
 * *Backup created*: Automatic `.bak` file before applying changes (with timestamp)
 * *Dry-run default*: Must explicitly use `-f` to modify files
+* *Git-tracked base*: Keep `passwords.csv` in a private git repository with appropriate permissions
 
 == File Format
 
-Works with Firefox `logins.json` files containing:
+Works with Firefox password CSV exports containing:
 
-[source,json]
+[source,csv]
 ----
-{
-  "logins": [
-    {
-      "hostname": "https://example.com",
-      "encryptedUsername": "...",
-      "encryptedPassword": "...",
-      "timeCreated": 1338544168000,
-      "timeLastUsed": 1729540123000,
-      "timePasswordChanged": 1725132000000,
-      "timesUsed": 42
-    }
-  ]
-}
+url,username,password,httpRealm,formActionOrigin,guid,timeCreated,timeLastUsed,timePasswordChanged
+https://example.com,user@example.com,mypassword123,,https://example.com/login,{12345678-1234-1234-1234-123456789abc},1338544168000,1729540123000,1725132000000
 ----
+
+*Columns:*
+
+* `url`: Website URL
+* `username`: Login username
+* `password`: Plaintext password (⚠️ unencrypted in CSV)
+* `httpRealm`: HTTP authentication realm (optional)
+* `formActionOrigin`: Form submission URL (used for credential matching)
+* `guid`: Firefox internal GUID
+* `timeCreated`: Creation timestamp (milliseconds since epoch)
+* `timeLastUsed`: Last use timestamp (milliseconds since epoch)
+* `timePasswordChanged`: Password change timestamp (milliseconds since epoch)
+
+=== Firefox CSV Format Quirks
+
+Firefox's CSV export has several non-standard formatting quirks that this tool handles correctly:
+
+*Line Endings:* CRLF (`\r\n`)::
+Firefox uses Windows-style line endings regardless of platform. The tool preserves this format when writing merged files.
+
+*Quote Handling:* Non-standard::
+Firefox uses inconsistent quoting that doesn't strictly follow RFC 4180. The tool uses Go's `LazyQuotes` mode to parse these files correctly.
+
+*httpRealm Field:* Special case::
+When the `httpRealm` field is empty, Firefox writes it as `,,` (unquoted empty value between commas). Non-empty values are quoted normally: `"Protected Area"`. This is the only field with this behavior.
++
+[source,csv]
+----
+# httpRealm empty (unquoted)
+"https://example.com","user","pass",,"https://example.com/login",...
+
+# httpRealm with value (quoted)
+"https://api.example.com","admin","pass","Protected Area","https://api.example.com",...
+----
+
+*Internal Quotes:* Standard escaping::
+Quotes within field values are escaped using double quotes: `"pass""word"` represents `pass"word`.
+
+*All Other Fields:* Always quoted::
+All fields except empty `httpRealm` are always quoted, even if they don't contain special characters.
+
+These quirks are tested explicitly in the test suite (`TestFirefoxCSVQuirks_*`) to ensure compatibility with actual Firefox exports.
 
 == Limitations
 
-* Only works with Firefox password exports (`logins.json`)
+* Only works with Firefox CSV password exports
 * Git history checking limited to last 10 commits (performance)
 * Interactive mode requires terminal input
-* Does not decrypt passwords (works with encrypted data only)
+* CSV export contains plaintext passwords - keep files secure!
 
 == Contributing
 
@@ -272,7 +311,7 @@ Issues and pull requests welcome!
 
 == License
 
-MIT
+AGPLv3
 
 == Author
 

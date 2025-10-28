@@ -56,15 +56,15 @@ func (ct ChangeType) Priority() int {
 
 // Change represents a single merge decision
 type Change struct {
-	Type     ChangeType
-	Login    *Login
-	OldLogin *Login // For updates/conflicts
-	Reason   string
+	Type       ChangeType
+	Credential *Credential
+	OldLogin   *Credential // For updates/conflicts
+	Reason     string
 }
 
 // MergeResult contains the outcome of a merge operation
 type MergeResult struct {
-	Merged    *LoginDB
+	Merged    *CredentialDB
 	Changes   []Change
 	Ambiguous []Change // Conflicts that need user decision
 }
@@ -84,27 +84,25 @@ func NewMerger(cfg Config, gitInfo *GitInfo) *Merger {
 }
 
 // Merge performs the merge between base (passwords.csv) and export
-func (m *Merger) Merge(base, export *LoginDB) (*MergeResult, error) {
+func (m *Merger) Merge(base, export *CredentialDB) (*MergeResult, error) {
 	result := &MergeResult{
-		Merged: &LoginDB{
-			NextID:  base.NextID,
-			Version: base.Version,
-			Logins:  []Login{},
+		Merged: &CredentialDB{
+			Credentials: []Credential{},
 		},
 		Changes:   []Change{},
 		Ambiguous: []Change{},
 	}
 
 	// Build lookup maps
-	baseMap := make(map[string]*Login)
-	for i := range base.Logins {
-		login := &base.Logins[i]
+	baseMap := make(map[string]*Credential)
+	for i := range base.Credentials {
+		login := &base.Credentials[i]
 		baseMap[login.Key()] = login
 	}
 
-	exportMap := make(map[string]*Login)
-	for i := range export.Logins {
-		login := &export.Logins[i]
+	exportMap := make(map[string]*Credential)
+	for i := range export.Credentials {
+		login := &export.Credentials[i]
 		exportMap[login.Key()] = login
 	}
 
@@ -125,28 +123,32 @@ func (m *Merger) Merge(base, export *LoginDB) (*MergeResult, error) {
 
 		if change.Type == ChangeConflict {
 			result.Ambiguous = append(result.Ambiguous, change)
-			// Default to keeping base for now
-			result.Merged.Logins = append(result.Merged.Logins, *baseLogin)
+			// Default behavior for conflicts
+			if baseLogin != nil {
+				// Conflict with existing credential: keep base version
+				result.Merged.Credentials = append(result.Merged.Credentials, *baseLogin)
+			}
+			// If baseLogin is nil (addition conflict), don't add it by default
 		} else {
 			result.Changes = append(result.Changes, change)
 
 			switch change.Type {
 			case ChangeKeep:
-				result.Merged.Logins = append(result.Merged.Logins, *baseLogin)
+				result.Merged.Credentials = append(result.Merged.Credentials, *baseLogin)
 			case ChangeAdd:
-				result.Merged.Logins = append(result.Merged.Logins, *exportLogin)
+				result.Merged.Credentials = append(result.Merged.Credentials, *exportLogin)
 			case ChangeUpdate:
-				result.Merged.Logins = append(result.Merged.Logins, *exportLogin)
+				result.Merged.Credentials = append(result.Merged.Credentials, *exportLogin)
 			case ChangeUpdateMetadata:
 				merged := *baseLogin
 				merged.MergeMetadata(exportLogin)
-				result.Merged.Logins = append(result.Merged.Logins, merged)
+				result.Merged.Credentials = append(result.Merged.Credentials, merged)
 			case ChangeDelete:
 				// Don't add to merged
 			case ChangeSkip:
 				// Keep base if it exists
 				if baseLogin != nil {
-					result.Merged.Logins = append(result.Merged.Logins, *baseLogin)
+					result.Merged.Credentials = append(result.Merged.Credentials, *baseLogin)
 				}
 			}
 		}
@@ -156,13 +158,13 @@ func (m *Merger) Merge(base, export *LoginDB) (*MergeResult, error) {
 }
 
 // decideChange implements the merge decision logic
-func (m *Merger) decideChange(key string, base, export *Login) Change {
+func (m *Merger) decideChange(key string, base, export *Credential) Change {
 	// Case 1: Only in base (passwords.csv)
 	if export == nil {
 		return Change{
-			Type:   ChangeKeep,
-			Login:  base,
-			Reason: "not in export",
+			Type:       ChangeKeep,
+			Credential: base,
+			Reason:     "not in export",
 		}
 	}
 
@@ -176,13 +178,13 @@ func (m *Merger) decideChange(key string, base, export *Login) Change {
 }
 
 // handleAddition decides what to do with a login only in export
-func (m *Merger) handleAddition(key string, export *Login) Change {
+func (m *Merger) handleAddition(key string, export *Credential) Change {
 	// Check if it was deleted from git history
 	if m.gitInfo != nil && m.gitInfo.WasDeleted(key) {
 		return Change{
-			Type:   ChangeSkip,
-			Login:  export,
-			Reason: "previously deleted from base",
+			Type:       ChangeSkip,
+			Credential: export,
+			Reason:     "previously deleted from base",
 		}
 	}
 
@@ -193,9 +195,9 @@ func (m *Merger) handleAddition(key string, export *Login) Change {
 
 		if exportCreated > gitCommit {
 			return Change{
-				Type:   ChangeAdd,
-				Login:  export,
-				Reason: fmt.Sprintf("new (created after last commit)"),
+				Type:       ChangeAdd,
+				Credential: export,
+				Reason:     "new (created after last commit)",
 			}
 		}
 
@@ -203,57 +205,57 @@ func (m *Merger) handleAddition(key string, export *Login) Change {
 		exportUsed := export.TimeLastUsed / 1000
 		if exportUsed > gitCommit {
 			return Change{
-				Type:   ChangeAdd,
-				Login:  export,
-				Reason: fmt.Sprintf("used after last commit"),
+				Type:       ChangeAdd,
+				Credential: export,
+				Reason:     "used after last commit",
 			}
 		}
 
 		// Old password, unclear origin
 		return Change{
-			Type:   ChangeConflict,
-			Login:  export,
-			Reason: "old password, not in base or git history",
+			Type:       ChangeConflict,
+			Credential: export,
+			Reason:     "old password, not in base or git history",
 		}
 	}
 
 	// No git info, add it to be safe
 	return Change{
-		Type:   ChangeAdd,
-		Login:  export,
-		Reason: "not in base (no git history)",
+		Type:       ChangeAdd,
+		Credential: export,
+		Reason:     "not in base (no git history)",
 	}
 }
 
 // handleBoth decides what to do when login exists in both files
-func (m *Merger) handleBoth(key string, base, export *Login) Change {
+func (m *Merger) handleBoth(key string, base, export *Credential) Change {
 	// Check if core credentials are identical
 	if base.CoreEquals(export) {
 		// Same password, check metadata
 		if base.MetadataEquals(export) {
 			return Change{
-				Type:   ChangeKeep,
-				Login:  base,
-				Reason: "identical",
+				Type:       ChangeKeep,
+				Credential: base,
+				Reason:     "identical",
 			}
 		}
 
 		// Metadata differs, merge it
 		return Change{
-			Type:     ChangeUpdateMetadata,
-			Login:    export,
-			OldLogin: base,
-			Reason:   "metadata updated",
+			Type:       ChangeUpdateMetadata,
+			Credential: export,
+			OldLogin:   base,
+			Reason:     "metadata updated",
 		}
 	}
 
 	// Different passwords - resolve by timePasswordChanged
 	if export.TimePasswordChanged > base.TimePasswordChanged {
 		return Change{
-			Type:     ChangeUpdate,
-			Login:    export,
-			OldLogin: base,
-			Reason:   fmt.Sprintf("password changed (export newer: %s vs base: %s)",
+			Type:       ChangeUpdate,
+			Credential: export,
+			OldLogin:   base,
+			Reason: fmt.Sprintf("password changed (export newer: %s vs base: %s)",
 				FormatTime(export.TimePasswordChanged),
 				FormatTime(base.TimePasswordChanged)),
 		}
@@ -261,8 +263,8 @@ func (m *Merger) handleBoth(key string, base, export *Login) Change {
 
 	if base.TimePasswordChanged > export.TimePasswordChanged {
 		return Change{
-			Type:   ChangeKeep,
-			Login:  base,
+			Type:       ChangeKeep,
+			Credential: base,
 			Reason: fmt.Sprintf("base password is newer (%s vs export: %s)",
 				FormatTime(base.TimePasswordChanged),
 				FormatTime(export.TimePasswordChanged)),
@@ -271,10 +273,10 @@ func (m *Merger) handleBoth(key string, base, export *Login) Change {
 
 	// Same timePasswordChanged but different passwords - ambiguous!
 	return Change{
-		Type:     ChangeConflict,
-		Login:    export,
-		OldLogin: base,
-		Reason:   "different passwords with same change timestamp",
+		Type:       ChangeConflict,
+		Credential: export,
+		OldLogin:   base,
+		Reason:     "different passwords with same change timestamp",
 	}
 }
 

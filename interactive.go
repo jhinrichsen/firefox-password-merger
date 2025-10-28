@@ -39,8 +39,8 @@ func HandleAmbiguous(result *MergeResult) error {
 
 // promptConflict prompts user for a single conflict
 func promptConflict(conflict Change, reader *bufio.Reader) (string, error) {
-	login := conflict.Login
-	hostname := login.Hostname
+	login := conflict.Credential
+	hostname := login.URL
 	username := getUsername(login)
 
 	fmt.Println(WarningStyle.Render("⚠️  CONFLICT"))
@@ -54,17 +54,15 @@ func promptConflict(conflict Change, reader *bufio.Reader) (string, error) {
 	if conflict.OldLogin != nil {
 		// Password conflict
 		fmt.Println("┌─ Base (passwords.csv)")
-		fmt.Printf("│  Password:  ********** (encrypted: %s)\n", truncate(conflict.OldLogin.EncryptedPassword, 20))
+		fmt.Printf("│  Password:  %s\n", obscurePassword(conflict.OldLogin.Password))
 		fmt.Printf("│  Changed:   %s\n", FormatTime(conflict.OldLogin.TimePasswordChanged))
 		fmt.Printf("│  Last used: %s\n", FormatTime(conflict.OldLogin.TimeLastUsed))
-		fmt.Printf("│  Times used: %d\n", conflict.OldLogin.TimesUsed)
 		fmt.Println("└─")
 		fmt.Println()
 		fmt.Println("┌─ Export (export.csv)")
-		fmt.Printf("│  Password:  ********** (encrypted: %s)\n", truncate(conflict.Login.EncryptedPassword, 20))
-		fmt.Printf("│  Changed:   %s\n", FormatTime(conflict.Login.TimePasswordChanged))
-		fmt.Printf("│  Last used: %s\n", FormatTime(conflict.Login.TimeLastUsed))
-		fmt.Printf("│  Times used: %d\n", conflict.Login.TimesUsed)
+		fmt.Printf("│  Password:  %s\n", obscurePassword(conflict.Credential.Password))
+		fmt.Printf("│  Changed:   %s\n", FormatTime(conflict.Credential.TimePasswordChanged))
+		fmt.Printf("│  Last used: %s\n", FormatTime(conflict.Credential.TimeLastUsed))
 		fmt.Println("└─")
 		fmt.Println()
 
@@ -74,12 +72,25 @@ func promptConflict(conflict Change, reader *bufio.Reader) (string, error) {
 		fmt.Println("┌─ Export (export.csv)")
 		fmt.Printf("│  Created:   %s\n", FormatTime(login.TimeCreated))
 		fmt.Printf("│  Last used: %s\n", FormatTime(login.TimeLastUsed))
-		fmt.Printf("│  Times used: %d\n", login.TimesUsed)
 		fmt.Println("└─")
 		fmt.Println()
 
 		fmt.Print("[A]dd to base  [S]kip  [Q]uit? ")
 	}
+
+	return promptChoice(conflict, reader)
+}
+
+// obscurePassword shows first 2 and last 2 chars, obscures the rest
+func obscurePassword(pw string) string {
+	if len(pw) <= 4 {
+		return strings.Repeat("*", len(pw))
+	}
+	return pw[:2] + strings.Repeat("*", len(pw)-4) + pw[len(pw)-2:]
+}
+
+// promptChoice handles the interactive prompt loop
+func promptChoice(conflict Change, reader *bufio.Reader) (string, error) {
 
 	for {
 		input, err := reader.ReadString('\n')
@@ -124,7 +135,7 @@ func promptConflict(conflict Change, reader *bufio.Reader) (string, error) {
 // applyDecision applies the user's decision to the result
 func applyDecision(result *MergeResult, conflict Change, decision string) {
 	// Find and update the login in merged result
-	key := conflict.Login.Key()
+	key := conflict.Credential.Key()
 
 	switch decision {
 	case "keep":
@@ -133,9 +144,9 @@ func applyDecision(result *MergeResult, conflict Change, decision string) {
 
 	case "use":
 		// Replace with export version
-		for i := range result.Merged.Logins {
-			if result.Merged.Logins[i].Key() == key {
-				result.Merged.Logins[i] = *conflict.Login
+		for i := range result.Merged.Credentials {
+			if result.Merged.Credentials[i].Key() == key {
+				result.Merged.Credentials[i] = *conflict.Credential
 				break
 			}
 		}
@@ -143,7 +154,7 @@ func applyDecision(result *MergeResult, conflict Change, decision string) {
 
 	case "add":
 		// Add to merged
-		result.Merged.Logins = append(result.Merged.Logins, *conflict.Login)
+		result.Merged.Credentials = append(result.Merged.Credentials, *conflict.Credential)
 		fmt.Println(SuccessStyle.Render("✓ Added to base"))
 
 	case "skip":

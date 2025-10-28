@@ -101,7 +101,7 @@ func DisplayResult(result *MergeResult, cfg Config) {
 	// Summary line
 	fmt.Println()
 	fmt.Println(strings.Repeat("─", 60))
-	totalCount := len(result.Merged.Logins) + len(result.Ambiguous)
+	totalCount := len(result.Merged.Credentials) + len(result.Ambiguous)
 	statusMsg := "[DRY-RUN]"
 	if cfg.Apply {
 		statusMsg = "[APPLYING]"
@@ -138,8 +138,8 @@ func displaySection(title string, style lipgloss.Style, changes []Change, debugL
 
 // displayChange shows details of a single change
 func displayChange(change Change, debugLevel int) {
-	login := change.Login
-	hostname := truncate(login.Hostname, 40)
+	login := change.Credential
+	hostname := truncate(login.URL, 40)
 	username := truncate(getUsername(login), 30)
 
 	// Compact format for debug level 1
@@ -149,7 +149,7 @@ func displayChange(change Change, debugLevel int) {
 			fmt.Printf("   %s @ %s\n", username, hostname)
 		case ChangeUpdate:
 			fmt.Printf("   %s @ %s (%s)\n", username, hostname,
-				FormatTime(change.Login.TimePasswordChanged))
+				FormatTime(change.Credential.TimePasswordChanged))
 		case ChangeAdd:
 			fmt.Printf("   %s @ %s (created: %s)\n", username, hostname,
 				FormatTime(login.TimeCreated))
@@ -164,7 +164,7 @@ func displayChange(change Change, debugLevel int) {
 	// Detailed format for debug level 2+
 	details := []string{
 		fmt.Sprintf("%s @ %s", username, hostname),
-		fmt.Sprintf("URL: %s", login.Hostname),
+		fmt.Sprintf("URL: %s", login.URL),
 	}
 
 	switch change.Type {
@@ -172,22 +172,19 @@ func displayChange(change Change, debugLevel int) {
 		if change.OldLogin != nil {
 			details = append(details,
 				fmt.Sprintf("Base:   changed %s", FormatTime(change.OldLogin.TimePasswordChanged)),
-				fmt.Sprintf("Export: changed %s ← NEWER", FormatTime(change.Login.TimePasswordChanged)))
+				fmt.Sprintf("Export: changed %s ← NEWER", FormatTime(change.Credential.TimePasswordChanged)))
 		}
 	case ChangeUpdateMetadata:
 		if change.OldLogin != nil {
 			details = append(details,
 				fmt.Sprintf("lastUsed:  %s → %s",
 					FormatTime(change.OldLogin.TimeLastUsed),
-					FormatTime(change.Login.TimeLastUsed)),
-				fmt.Sprintf("timesUsed: %d → %d",
-					change.OldLogin.TimesUsed,
-					change.Login.TimesUsed))
+					FormatTime(change.Credential.TimeLastUsed)))
 		}
 	case ChangeAdd:
 		details = append(details,
 			fmt.Sprintf("Created: %s", FormatTime(login.TimeCreated)),
-			fmt.Sprintf("Used: %d times", login.TimesUsed))
+			fmt.Sprintf("Last used: %s", FormatTime(login.TimeLastUsed)))
 	case ChangeDelete, ChangeSkip:
 		details = append(details,
 			fmt.Sprintf("Reason: %s", change.Reason),
@@ -204,8 +201,8 @@ func displayAmbiguous(conflicts []Change, debugLevel int) {
 	fmt.Println()
 
 	for i, conflict := range conflicts {
-		username := getUsername(conflict.Login)
-		hostname := truncate(conflict.Login.Hostname, 40)
+		username := getUsername(conflict.Credential)
+		hostname := truncate(conflict.Credential.URL, 40)
 
 		fmt.Printf("   %d. %s @ %s\n", i+1, username, hostname)
 
@@ -220,8 +217,8 @@ func displayAmbiguous(conflicts []Change, debugLevel int) {
 						FormatTime(conflict.OldLogin.TimePasswordChanged),
 						FormatTime(conflict.OldLogin.TimeLastUsed)),
 					fmt.Sprintf("Export: changed %s, used %s",
-						FormatTime(conflict.Login.TimePasswordChanged),
-						FormatTime(conflict.Login.TimeLastUsed)))
+						FormatTime(conflict.Credential.TimePasswordChanged),
+						FormatTime(conflict.Credential.TimeLastUsed)))
 			}
 
 			fmt.Println(DetailStyle.Render(strings.Join(details, "\n")))
@@ -231,13 +228,10 @@ func displayAmbiguous(conflicts []Change, debugLevel int) {
 	fmt.Println()
 }
 
-// getUsername extracts username from login
-func getUsername(login *Login) string {
-	if login.UsernameValue != "" {
-		return login.UsernameValue
-	}
-	if login.EncryptedUsername != "" {
-		return "[encrypted]"
+// getUsername extracts username from credential
+func getUsername(cred *Credential) string {
+	if cred.Username != "" {
+		return cred.Username
 	}
 	return "[no username]"
 }

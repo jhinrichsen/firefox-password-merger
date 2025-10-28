@@ -2,10 +2,12 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
+	"bytes"
+	"encoding/csv"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -64,13 +66,13 @@ func getDeletedLogins(repoDir, fileName string) (map[string]bool, error) {
 
 	// Get current logins
 	currentPath := filepath.Join(repoDir, fileName)
-	current, err := LoadLoginFile(currentPath)
+	current, err := LoadCredentialFile(currentPath)
 	if err != nil {
 		return deleted, err
 	}
 
 	currentKeys := make(map[string]bool)
-	for _, login := range current.Logins {
+	for _, login := range current.Credentials {
 		currentKeys[login.Key()] = true
 	}
 
@@ -105,20 +107,66 @@ func getDeletedLogins(repoDir, fileName string) (map[string]bool, error) {
 	return deleted, nil
 }
 
-// getLoginsAtCommit retrieves the logins.json content at a specific commit
-func getLoginsAtCommit(repoDir, fileName, commit string) ([]Login, error) {
+// getLoginsAtCommit retrieves the CSV content at a specific commit
+func getLoginsAtCommit(repoDir, fileName, commit string) ([]Credential, error) {
 	cmd := exec.Command("git", "-C", repoDir, "show", fmt.Sprintf("%s:%s", commit, fileName))
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
 
-	var db LoginDB
-	if err := json.Unmarshal(output, &db); err != nil {
-		return nil, err
+	reader := csv.NewReader(bytes.NewReader(output))
+	// Firefox CSV uses non-standard quoting, LazyQuotes allows parsing it
+	reader.LazyQuotes = true
+
+	// Read header
+	header, err := reader.Read()
+	if err != nil {
+		return nil, fmt.Errorf("reading CSV header: %w", err)
 	}
 
-	return db.Logins, nil
+	// Map header to column indices
+	colMap := make(map[string]int)
+	for i, col := range header {
+		colMap[col] = i
+	}
+
+	// Read all records
+	records, err := reader.ReadAll()
+	if err != nil {
+		return nil, fmt.Errorf("reading CSV: %w", err)
+	}
+
+	credentials := make([]Credential, 0, len(records))
+	for _, record := range records {
+		if len(record) != len(header) {
+			continue // Skip malformed rows
+		}
+
+		cred := Credential{
+			URL:              getCol(record, colMap, "url"),
+			Username:         getCol(record, colMap, "username"),
+			Password:         getCol(record, colMap, "password"),
+			HTTPRealm:        getCol(record, colMap, "httpRealm"),
+			FormActionOrigin: getCol(record, colMap, "formActionOrigin"),
+			GUID:             getCol(record, colMap, "guid"),
+		}
+
+		// Parse timestamps
+		if val := getCol(record, colMap, "timeCreated"); val != "" {
+			cred.TimeCreated, _ = strconv.ParseInt(val, 10, 64)
+		}
+		if val := getCol(record, colMap, "timeLastUsed"); val != "" {
+			cred.TimeLastUsed, _ = strconv.ParseInt(val, 10, 64)
+		}
+		if val := getCol(record, colMap, "timePasswordChanged"); val != "" {
+			cred.TimePasswordChanged, _ = strconv.ParseInt(val, 10, 64)
+		}
+
+		credentials = append(credentials, cred)
+	}
+
+	return credentials, nil
 }
 
 // IsInGitHistory checks if a login key was ever in git history

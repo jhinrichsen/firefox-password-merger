@@ -1,6 +1,6 @@
-module github.com/jot/firefox-password-merger
+module gitlab.com/jhinrichsen/firefox-password-merger
 
-go 1.21
+go 1.24
 
 require github.com/charmbracelet/lipgloss v0.9.1
 
