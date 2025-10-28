@@ -26,7 +26,7 @@ Firefox has built-in sync, but some users prefer *not to share passwords online*
 * *Priority-based output*: Critical changes (deletions, password changes) highlighted over metadata updates
 * *Dry-run by default*: Safe preview before applying changes
 * *Interactive mode*: Prompts for ambiguous conflicts
-* *Beautiful terminal output*: Uses lipgloss for rich, colorful displays
+* *Beautiful terminal output*: Rich, colorful ANSI displays with NO_COLOR support
 
 == Installation
 
