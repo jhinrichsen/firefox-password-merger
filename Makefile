@@ -3,7 +3,10 @@ GO ?= CGO_ENABLED=0 go
 BINARY_NAME=fpm
 VERSION=$(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 COMMIT=$(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
-LDFLAGS=-ldflags "-X main.version=$(VERSION) -X main.commit=$(COMMIT)"
+# Hardening flags: -s (strip symbol table), -w (strip DWARF debug info)
+# CGO_ENABLED=0 ensures pure static Go binary (no C dependencies, no external linker)
+# See: https://pkg.go.dev/cmd/link for detailed flag documentation
+LDFLAGS=-ldflags "-s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)"
 
 .PHONY: help
 help: ## Show this help
@@ -12,8 +15,8 @@ help: ## Show this help
 all: tidy build ## Lint and build
 
 .PHONY: build
-build: ## Build the binary
-	$(GO) build $(LDFLAGS) -o $(BINARY_NAME)
+build: ## Build the binary (reproducible)
+	$(GO) build $(LDFLAGS) -trimpath -buildvcs=false -o $(BINARY_NAME)
 
 .PHONY: clean
 clean: ## Remove build artifacts
@@ -22,7 +25,9 @@ clean: ## Remove build artifacts
 		$(BINARY_NAME) \
 		coverage.out \
 		coverage.xml \
-		test.log
+		test.log \
+		sbom.json \
+		sbom.xml
 
 $(HOME)/.local/bin/$(BINARY_NAME): $(BINARY_NAME)
 	cp $(BINARY_NAME) $@
@@ -51,6 +56,41 @@ lint: ## Run golangci-lint
 .PHONY: vulncheck
 vulncheck: ## Check for known vulnerabilities
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+.PHONY: sbom
+sbom: ## Generate SBOM in CycloneDX format
+	@echo "Generating SBOM (Software Bill of Materials)..."
+	$(GO) run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest app -json -output sbom.json
+	$(GO) run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest app -output sbom.xml
+	@echo "Generated: sbom.json, sbom.xml"
+
+.PHONY: slsa
+slsa: ## Generate SLSA provenance (build attestation)
+	@echo "TODO: SLSA provenance generation"
+	@echo "SLSA (Supply-chain Levels for Software Artifacts) ensures build integrity."
+	@echo "Implementation requires:"
+	@echo "  1. Hermetic build environment (containerized builds)"
+	@echo "  2. Build provenance generation with slsa-github-generator or slsa-verifier"
+	@echo "  3. Signed attestations linking source -> binary"
+	@echo "  4. Integration with CI/CD pipeline (GitLab CI or GitHub Actions)"
+	@echo ""
+	@echo "For now, use reproducible builds with: make build"
+	@echo "See: https://slsa.dev/spec/v1.0/requirements"
+
+.PHONY: trivy
+trivy: ## Scan with Trivy for vulnerabilities and misconfigurations
+	@echo "Scanning with Trivy..."
+	$(GO) run github.com/aquasecurity/trivy/cmd/trivy@latest fs --scanners vuln,misconfig,secret .
+	$(GO) run github.com/aquasecurity/trivy/cmd/trivy@latest config .
+
+.PHONY: semgrep
+semgrep: ## Run Semgrep SAST
+	@echo "Running Semgrep static analysis..."
+	@command -v semgrep >/dev/null 2>&1 || (echo "ERROR: semgrep not installed. Install from https://semgrep.dev/docs/getting-started/" && exit 1)
+	semgrep scan --config=auto --config=p/golang --config=p/security-audit
+
+.PHONY: security
+security: vulncheck trivy semgrep ## Run all security scans
 
 .PHONY: tidy
 tidy: ## Format, vet, and lint

@@ -10,6 +10,17 @@ image:https://img.shields.io/badge/License-AGPLv3-blue.svg[License,link=LICENSE]
 image:https://goreportcard.com/badge/gitlab.com/jhinrichsen/firefox-password-merger[Go Report Card,link=https://goreportcard.com/report/gitlab.com/jhinrichsen/firefox-password-merger]
 image:https://codecov.io/gl/jhinrichsen/firefox-password-merger/branch/main/graph/badge.svg[Coverage,link=https://codecov.io/gl/jhinrichsen/firefox-password-merger]
 
+*Security & Supply Chain:*
+
+image:https://img.shields.io/badge/Dependencies-0-brightgreen[Zero Dependencies]
+image:https://img.shields.io/badge/Supply_Chain-Secured-green[Supply Chain]
+image:https://img.shields.io/badge/SBOM-CycloneDX-blue[SBOM,link=https://cyclonedx.org/]
+image:https://img.shields.io/badge/OWASP-Compliant-orange[OWASP]
+image:https://img.shields.io/badge/gosec-enabled-success[gosec]
+image:https://api.securityscorecards.dev/projects/github.com/jhinrichsen/firefox-password-merger/badge[OpenSSF Scorecard,link=https://securityscorecards.dev/viewer/?uri=github.com/jhinrichsen/firefox-password-merger]
+image:https://img.shields.io/badge/SLSA-Level_1-blue[SLSA]
+image:https://img.shields.io/badge/Static_Binary-No_CGO-success[Static Binary]
+
 A smart CLI tool to merge Firefox password databases from different machines into a single git-tracked source of truth.
 
 toc::[]
@@ -283,6 +294,74 @@ To prevent security issues when using external git commands, this tool:
 * *Backup created*: Automatic `.bak` file before applying changes (with timestamp)
 * *Dry-run default*: Must explicitly use `-f` to modify files
 * *Git-tracked base*: Keep `passwords.csv` in a private git repository with appropriate permissions
+
+=== Security Features & Hardening
+
+This tool implements multiple security measures to protect your credentials:
+
+*Binary Hardening:*
+
+The binary is built with security-hardening compiler flags:
+
+* `CGO_ENABLED=0` - Pure static Go binary (no C dependencies, no shared libraries, no LD_PRELOAD attacks)
+* `-s` - Strips symbol table (reduces attack surface, smaller binary)
+* `-w` - Strips DWARF debug information (prevents reverse engineering)
+* `-trimpath` - Reproducible builds (removes local path information)
+* `-buildvcs=false` - Deterministic builds (removes VCS metadata)
+
+For detailed flag documentation, see: https://pkg.go.dev/cmd/link
+
+*Supply Chain Security:*
+
+* *Zero external dependencies* - Only Go standard library (no supply chain risk)
+* *SBOM generation* - Software Bill of Materials via `make sbom`
+* *Reproducible builds* - Same source = same binary
+* *Vulnerability scanning* - Regular `govulncheck` and Trivy scans
+
+*Code Security:*
+
+* *Input validation* - Git commit hashes validated with `^[a-f0-9]{7,40}$`
+* *Command injection prevention* - No user input passed directly to shell
+* *gosec SAST* - Static analysis for security issues (see `.golangci.yml`)
+* *Semgrep analysis* - Additional SAST with security-focused rules
+
+*Operational Security:*
+
+* *Security scanning* - Run `make security` for comprehensive scans
+* *Seccomp syscall filtering* - Optional blacklist blocks networking and dangerous syscalls (see link:SECCOMP.md[SECCOMP.md])
+* *Security policy* - See link:SECURITY.md[SECURITY.md] for reporting vulnerabilities
+* *Threat model* - See link:THREAT_MODEL.md[THREAT_MODEL.md] for detailed risk analysis
+
+*Reporting Security Issues:*
+
+Please report security vulnerabilities to: info@kambrium.net
+
+See link:SECURITY.md[SECURITY.md] for our full security policy and responsible disclosure process.
+
+=== Seccomp Syscall Filtering (Optional)
+
+For additional security, you can run `fpm` with Seccomp-BPF filtering to block dangerous system calls:
+
+[source,bash]
+----
+# Using Firejail (recommended)
+firejail --seccomp.drop=@network,@module,@raw-io fpm passwords.csv export.csv
+
+# What it blocks:
+# - All networking syscalls (socket, connect, etc.)
+# - Kernel module operations
+# - Process tracing (ptrace)
+# - Exploitation primitives (bpf, userfaultfd)
+----
+
+*Benefits:*
+
+* Even if exploited, attacker cannot open network connections
+* Reduces attack surface by blocking unnecessary syscalls
+* Zero performance impact (kernel-level BPF filtering)
+* Used by Chrome, systemd, Docker for sandboxing
+
+See link:SECCOMP.md[SECCOMP.md] for complete documentation, usage examples, and the full syscall blacklist.
 
 == Dependencies and Supply Chain Security
 

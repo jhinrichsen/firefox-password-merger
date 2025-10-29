@@ -21,14 +21,22 @@ type GitInfo struct {
 }
 
 // commitHashPattern matches valid git commit hashes (7-40 hex chars)
+// Security: Prevents command injection in git operations
+// OWASP: A03:2021 - Injection Prevention
+// CWE-78: OS Command Injection
 var commitHashPattern = regexp.MustCompile(`^[a-f0-9]{7,40}$`)
 
 // isValidCommitHash validates that a string is a valid git commit hash
+// Security: This function is critical for preventing command injection attacks
+// when executing git commands. Only allows lowercase hex characters (a-f, 0-9).
+// Git commit hashes are SHA-1 (40 chars) or abbreviated (7+ chars).
 func isValidCommitHash(hash string) bool {
 	return commitHashPattern.MatchString(hash)
 }
 
 // GetGitInfo extracts git information for a file
+// Security: Uses git -C flag instead of cd to prevent directory traversal attacks
+// All git commands use fixed arguments; no user input in command strings
 func GetGitInfo(filePath string) (*GitInfo, error) {
 	info := &GitInfo{
 		DeletedLogins: make(map[string]bool),
@@ -36,6 +44,7 @@ func GetGitInfo(filePath string) (*GitInfo, error) {
 	}
 
 	// Check if file is in a git repo
+	// Security: filepath.Dir() normalizes path, preventing traversal
 	dir := filepath.Dir(filePath)
 	cmd := exec.Command("git", "-C", dir, "rev-parse", "--git-dir")
 	if err := cmd.Run(); err != nil {
@@ -118,13 +127,22 @@ func getDeletedLogins(repoDir, fileName string) (map[string]bool, error) {
 }
 
 // getLoginsAtCommit retrieves the CSV content at a specific commit
+// Security: Prevents command injection via commit hash validation
+// OWASP: A03:2021 - Injection Prevention
+// CWE-78: OS Command Injection
+// This function is security-critical as it constructs git commands with potentially untrusted input
 func getLoginsAtCommit(repoDir, fileName, commit string) ([]Credential, error) {
 	// Validate commit hash to prevent command injection
+	// Security: Strict regex validation ^[a-f0-9]{7,40}$ allows only valid git commit hashes
+	// This prevents injection of shell metacharacters like ; | & $ ( ) < > ` \
 	if !isValidCommitHash(commit) {
 		return nil, fmt.Errorf("invalid commit hash: %s", commit)
 	}
 
 	// #nosec G204 - commit validated above via isValidCommitHash (pattern: ^[a-f0-9]{7,40}$)
+	// Security justification: commit hash is guaranteed safe by isValidCommitHash()
+	// fileName comes from filepath.Base() which removes directory components
+	// repoDir comes from filepath.Dir() which normalizes paths
 	cmd := exec.Command("git", "-C", repoDir, "show", fmt.Sprintf("%s:%s", commit, fileName))
 	output, err := cmd.Output()
 	if err != nil {

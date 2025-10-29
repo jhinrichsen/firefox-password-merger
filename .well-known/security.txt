@@ -1,0 +1,19 @@
+# RFC 9116 compliant security.txt
+# See: https://securitytxt.org/
+
+Contact: mailto:info@kambrium.net
+Expires: 2025-12-31T23:59:59.000Z
+Preferred-Languages: en, de
+Canonical: https://gitlab.com/jhinrichsen/firefox-password-merger/-/blob/main/.well-known/security.txt
+Policy: https://gitlab.com/jhinrichsen/firefox-password-merger/-/blob/main/SECURITY.md
+Acknowledgments: https://gitlab.com/jhinrichsen/firefox-password-merger/-/blob/main/SECURITY.md#hall-of-fame
+
+# Additional Information
+Encryption: https://keys.openpgp.org/search?q=info@kambrium.net
+
+# Security Features
+# - Zero external dependencies (no supply chain risk)
+# - Static binary (no runtime dependencies)
+# - Input validation (command injection prevention)
+# - gosec SAST scanning
+# - Regular vulnerability scanning with govulncheck

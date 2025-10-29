@@ -1,2 +1,15 @@
 dists/
 fpm
+
+# Build artifacts
+coverage.out
+coverage.xml
+test.log
+
+# Security artifacts
+sbom.json
+sbom.xml
+fpm.sha256
+fpm.sha512
+gl-*.json
+results.sarif
