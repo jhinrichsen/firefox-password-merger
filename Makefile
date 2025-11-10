@@ -29,11 +29,14 @@ clean: ## Remove build artifacts
 		sbom.json \
 		sbom.xml
 
-$(HOME)/.local/bin/$(BINARY_NAME): $(BINARY_NAME)
-	cp $(BINARY_NAME) $@
-
 .PHONY: install
 install: $(HOME)/.local/bin/$(BINARY_NAME) ## Install the binary to ~/.local/bin
+
+$(HOME)/.local/bin/$(BINARY_NAME): $(BINARY_NAME) ## Install the binary to ~/.local/bin
+	cp $(BINARY_NAME) $@
+
+$(BINARY_NAME):
+	go build -o $(BINARY_NAME)
 
 .PHONY: test
 test: ## Run tests
@@ -51,7 +54,7 @@ vet: ## Run go vet
 
 .PHONY: lint
 lint: ## Run golangci-lint
-	$(GO) run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.62.2 run ./...
+	$(GO) run github.com/golangci/golangci-lint/cmd/golangci-lint@latest run ./...
 
 .PHONY: vulncheck
 vulncheck: ## Check for known vulnerabilities
@@ -93,10 +96,7 @@ semgrep: ## Run Semgrep SAST
 security: vulncheck trivy semgrep ## Run all security scans
 
 .PHONY: tidy
-tidy: ## Format, vet, and lint
-	test -z "$$(gofmt -l .)"
-	$(GO) vet ./...
-	$(GO) run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.62.2 run ./...
+tidy: fmt vet lint ## Format, vet, and lint
 
 .PHONY: coverage
 coverage: ## Generate coverage report (local + CI formats)
