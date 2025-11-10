@@ -27,10 +27,12 @@ func main() {
 	flag.IntVar(&debugCount, "d", 1, "Debug level: 0=quiet, 1=summary, 2=verbose")
 	flag.BoolVar(&cfg.Sort, "sort", false, "Sort output by URL and username")
 
-	// Support -dd syntax
+	// Support -d, -dd, -ddd syntax
 	origArgs := os.Args[1:]
 	for i, arg := range origArgs {
-		if arg == "-dd" {
+		if arg == "-d" {
+			origArgs[i] = "-d=1"
+		} else if arg == "-dd" {
 			origArgs[i] = "-d=2"
 		} else if arg == "-ddd" {
 			origArgs[i] = "-d=3"
